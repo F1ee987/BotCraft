@@ -24,7 +24,21 @@
 :root{
   /* ===== Apple 深色系统色板（对齐 iOS/macOS Dark 语义色） ===== */
   /* 液态玻璃的地基：底色压深，真正的层次由多层半透明表面叠出来 */
-  --bg:#141a24;                     /* 窗口底：近黑带一丝青（参考图 LightC 深色） */
+  --bg:#141a24;                     /* 窗口底：近黑带青。
+                                       2026-12-01 试过提亮一档（#161c26）：纯色底确实更透气，但实测把
+                                       --danger-text / --tok-com 这批「刚好卡 4.5」的语义色压到 4.38
+                                       （verify_contrast 12 项红）。得不偿失 → 令牌保持原值，
+                                       「层次」改由下面的 --bg-layers 渐变承担（渐变不参与令牌对比度合成）。 */
+  /* ===== 深色底层次（2026-12-01）=====
+     背景图与 aurora 光晕都撤掉之后，窗口底只剩一个纯色 #141a24。纯色在深色下会读成
+     「一块板」：没有上下的明暗过渡，大面积与内容并列时显闷。这里用三层极淡的渐变给出
+     「上亮、下沉」的纵深 —— 透明度全部压在 .06 以内，只负责破除平面感，不参与文字对比度
+     （verify_contrast 读的是令牌值本身，不合成渐变）。
+     放在令牌里而不是写死在 body 上：浅色主题要能一键置 none，否则这层冷光会把浅灰底染脏。 */
+  --bg-layers:
+    radial-gradient(130% 88% at 50% -12%, rgba(142,172,222,.060), transparent 62%),
+    radial-gradient(86% 62% at 88% 106%, rgba(72,96,142,.045), transparent 66%),
+    linear-gradient(180deg, rgba(255,255,255,.016) 0%, transparent 34%);
   /* 模态遮罩：深色下刻意比浅色淡（.30 vs .42）—— 黑遮罩压在近黑底上会把极光
       压成纯黑（实测 rgb(2,12,12)），用户反馈「一片死黑」。淡一点才透得出光晕。 */
   --scrim:rgba(0,0,0,.30);
@@ -89,13 +103,13 @@
      玻璃模糊的东西必须是「有结构的」，一片平滑渐变模糊完还是平滑。
      取值很小（.5）：玻璃外只当微妙质感，玻璃内被模糊+饱和后才是可见的流动感。 */
   --bg-texture-opacity:.62;   /* 低频云斑：单层无交叉，强度可以比原斜纹高一点仍不显图案 */
-  /* 内置默认背景图（2026-11-01）。用 CSS 变量而不是直接写在 .bg-default 上：
-     换图只需替换这一个值，浅色主题想换另一张也只覆盖它。
-     引号内的 ; （data:image/jpeg;base64,）是合法的：CSS 引号字符串里的分号
-     不会终止声明。
-     --bgd-dim 是遮罩浓度，暗色 .42 / 浅色 .78 —— 图里有大片中亮度青色，
-     浅色主题若不重压会显得脏。 */
-  --bgd-dim:.52;
+  /* 内置默认背景图（2026-11-01）。
+     ⚠️ 2026-12-01：位图资源已按用户要求移除（--bg-default-img:none），这里只保留变量框架。
+     遮罩浓度 .52 → .10：原来的 .52 是给「青绿色涂鸦图」标定的重压（图里有大片中亮度青色）。
+     图撤掉之后，那层全屏黑就成了「开关一开、整屏发灰像蒙雾」的唯一来源（用户实测反馈）——
+     底下已经没有图可透，52% 黑只剩下压暗画面这一个作用。
+     现在只留 10% 做最轻的可读性兜底；将来若恢复位图，这个浓度也能让图保持清晰。 */
+  --bgd-dim:.10;
   /* 全屏画布背景（2026-11-01）。--app-bg-img 是「当前生效的背景图」的唯一出口：
      内置图 / 无图 两种状态由 JS 写入，全屏画布只读它。
      画布上的遮罩比界面背景更重（.55 vs .52）：画布上有卡片、连线、小地图，
@@ -325,6 +339,8 @@
      现在取冷调浅灰：与品牌青（193°）同色温、整体亮度降约 5%，大面积阅读更柔和。
      正文 --txt:#1d1d1f 压在这层上仍有 ~14:1，远高于 WCAG AAA（7:1）。 */
   --bg:#eaedf1;
+  /* 深色底那层「上亮下沉」的冷光在浅灰底上会读成脏灰，浅色一律关掉 */
+  --bg-layers:none;
   --scrim:rgba(0,0,0,.42);         /* 浅色下遮罩深一档：白底上需要更强的压暗才能突出模态 */
   /* 浅色背景弥散光：换成参考图的薄荷 / 翡翠绿单色系。刻意不放粉/橙 ——
      参考图是单色系绿色，杂色一进来就脏。深色那套（品牌青 + 翠绿）见 :root。 */
@@ -904,6 +920,9 @@ body{
   display:flex;flex-direction:column;
   position:relative;
   background:var(--bg);
+  /* ⚠️ 必须写在 background 简写之后：简写会重置 background-image，写前面等于没写。
+     深色下这层给「上亮下沉」的纵深，浅色由 --bg-layers:none 关掉。 */
+  background-image:var(--bg-layers);
   -webkit-font-smoothing:antialiased;
   -moz-osx-font-smoothing:grayscale;
 }
@@ -3601,7 +3620,10 @@ body .msg.bot pre.md-code .md-copy{background:var(--fill);box-shadow:var(--lg-to
 .ctxp.on{display:flex}
 .ctxp-box{width:min(780px,93vw);max-height:86vh;display:flex;flex-direction:column;border-radius:var(--r-2xl);background:var(--glass-bg-hover);border:1px solid var(--glass-border);box-shadow:var(--lg-shadow);overflow:hidden}
 .ctxp-hd{display:flex;align-items:center;gap:var(--sp-5);padding:14px 18px;border-bottom:1px solid var(--line);font-size:var(--fs-md);font-weight:600;color:var(--txt)}
-.ctxp-x{margin-left:auto;cursor:pointer;color:var(--sub);font-size:var(--fs-xl);line-height:1}
+/* 关闭键是 <button> 而不是 <span>：拖拽手柄（.ctxp-hd）的 skip 名单里有 button，
+   点它才不会落进拖拽逻辑里被 preventDefault 吃掉 click（2026-12-01 修，见 cwDraggable）。
+   button 自带底色与内边距，这里全部清零，观感与原来的 span 一致。 */
+.ctxp-x{margin-left:auto;cursor:pointer;color:var(--sub);font-size:var(--fs-xl);line-height:1;background:none;border:0;padding:0;font-family:inherit}
 .ctxp-x:hover{color:var(--txt)}
 .ctxp-body{padding:14px 18px 20px;overflow:auto;display:flex;flex-direction:column;gap:var(--sp-6)}
 .ctxp-bar{display:flex;height:10px;border-radius:var(--r-full);background:var(--fill);overflow:hidden}
@@ -14841,7 +14863,7 @@ function openCtxPanel() {
     // 点遮罩关闭
     host.addEventListener('click', function (e) { if (e.target === host) closeCtxPanel(); });
     host.innerHTML = '<div class="ctxp-box"><div class="ctxp-hd"><span>' + svgIcon('puzzle') + ' 上下文详情</span>' +
-      '<span class="ctxp-x" onclick="closeCtxPanel()" title="关闭（Esc）">✕</span></div>' +
+      '<button type="button" class="ctxp-x" onclick="closeCtxPanel()" title="关闭（Esc）">✕</button></div>' +
       '<div class="ctxp-body" id="ctxPanelBody"></div></div>';
     document.body.appendChild(host);
     /* 上下文详情也可拖（从标题栏）。默认位在提问框上方，但内容长的时候往上一拖就能
@@ -15828,6 +15850,11 @@ function cwDraggable(el, opt) {
   function clampTo(x, y, base) {
     var hr = host ? host.getBoundingClientRect()
       : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    /* host 可能整块隐藏或还没布局：上下文详情是挂在 body 上的 fixed 居中弹窗，用户从聊天区
+       打开它时 #wsFlowBody 所在页面是 display:none，getBoundingClientRect() 返回全 0。
+       此时 lo/hi 会算出「视口之外」的极端负值，把浮层钳到左上角（点 ✕ 就跳走的根因，
+       2026-12-01 修）。零尺寸一律回退到视口，与 host 缺省分支同一套边界。 */
+    if (!hr.width && !hr.height) hr = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
     var lo = hr.left - base.left, hi = hr.right - base.right;
     var loY = hr.top - base.top, hiY = hr.bottom - base.bottom;
     // 元素比可视区还宽/高时 lo > hi：此时贴住一边，别把它挤到画布外
@@ -28523,7 +28550,7 @@ async function testConnection() {
 // ==================== 初始化 ====================
 // 版本化存储：结构升级时自动迁移；损坏数据自动重置，避免「卡在启动页进不去」。
 // 与发版号同源：build_exe/release_exe.py 直接读本常量推导 Release tag，改版本只改这一处。
-var APP_VERSION = '3.61.0';
+var APP_VERSION = '3.61.1';
 function ensureVersion() {
   try {
     var v = __storage.getItem('botcraft.version');
